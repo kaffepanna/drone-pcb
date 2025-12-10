@@ -184,7 +184,7 @@ typedef struct sh2_RotationVector {
     float j;  /**< @brief Quaternion component j */
     float k;  /**< @brief Quaternion component k */
     float real;  /**< @brief Quaternion component real */
-} sh2_RotationVector_t;
+    } sh2_RotationVector_t;
 
 /**
  * @brief Atmospheric Pressure
