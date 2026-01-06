@@ -29,7 +29,7 @@
 #define TAG "DRONE"
 
 #define PWM_RESOLUTION_HZ  10000000 // 10MHz, 1 tick = 0.1us
-#define PWM_FREQ_HZ        2000
+#define PWM_FREQ_HZ        16000
 
 bno086_handle_t handle;
 pwm_motor_handle_t motors[4];
@@ -48,7 +48,7 @@ void control_loop(void *args)
     ibus_read(channels);
     power = clamp((float)(channels[2] - 1000.0f) / 1000.0f);
 
-    for(int i = 0; i < 4; i++)
+    for(int i = 0; i < 3; i++)
     {
         pwm_motor_power(motors[i], power);
     }
@@ -75,19 +75,33 @@ void app_main(void)
         .out_gpio_num = GPIO_NUM_7,
         .pwm_freq_hz = PWM_FREQ_HZ,
         .pwm_resolution_hz = PWM_RESOLUTION_HZ,
+        .phase_offset_us = 0,
     };
 
-    pwm_motor_setup(&motor_config, &(motors[0]));
-    
-    motor_config.out_gpio_num = GPIO_NUM_6;
-    pwm_motor_setup(&motor_config, &(motors[1]));
-
-    motor_config.group_id = 1;
-    motor_config.out_gpio_num = GPIO_NUM_5;
-    pwm_motor_setup(&motor_config, &(motors[2]));
-
-    motor_config.out_gpio_num = GPIO_NUM_4;
-    pwm_motor_setup(&motor_config, &(motors[3]));
+    /* Compute per-motor phase offsets so switching edges are evenly staggered. */
+    uint32_t period_us = 1000000U / PWM_FREQ_HZ;
+    for (int i = 0; i < 4; i++) {
+        motor_config.phase_offset_us = (period_us * i) / 4; /* evenly spaced */
+        switch(i) {
+            case 0:
+                motor_config.group_id = 0;
+                motor_config.out_gpio_num = GPIO_NUM_7;
+                break;
+            case 1:
+                motor_config.group_id = 0;
+                motor_config.out_gpio_num = GPIO_NUM_6;
+                break;
+            case 2:
+                motor_config.group_id = 1;
+                motor_config.out_gpio_num = GPIO_NUM_5;
+                break;
+            case 3:
+                motor_config.group_id = 1;
+                motor_config.out_gpio_num = GPIO_NUM_4;
+                break;
+        }
+        pwm_motor_setup(&motor_config, &(motors[i]));
+    }
 
     for(int i = 0; i < 4; i++)
     {

@@ -2,6 +2,8 @@
 #include "pwm_motor.h"
 #include "driver/mcpwm_prelude.h"
 #include "esp_err.h"
+#include "esp_rom_sys.h"
+#include <stdlib.h>
 
 #define TAG "pwm_motor"
 
@@ -57,6 +59,14 @@ esp_err_t pwm_motor_setup(const pwm_motor_config_t *config, pwm_motor_handle_t *
 
     mcpwm_comparator_set_compare_value(motor->cmpr_handle, motor->duty_tick_max * 0);
     
+    /* Optionally stagger the timer start by a phase offset (microseconds) so
+     * multiple motors' switching edges are phase-shifted and supply current
+     * pulses are spread in time. This is a simple, low-risk method that blocks
+     * briefly during setup. */
+    if (config->phase_offset_us) {
+        esp_rom_delay_us(config->phase_offset_us);
+    }
+
     ESP_ERROR_CHECK(mcpwm_timer_enable(motor->timer_handle));
     ESP_ERROR_CHECK(mcpwm_timer_start_stop(motor->timer_handle, MCPWM_TIMER_START_NO_STOP));
     *handle = motor;

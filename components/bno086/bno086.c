@@ -67,8 +67,6 @@ static int hal_read(sh2_Hal_t *self, uint8_t *pBuffer, unsigned len, uint32_t *t
     
     
 
-    gpio_set_level(handle->config.csn, 0);
-    
     ESP_ERROR_CHECK(spi_device_polling_transmit(handle->spi_device, &header_transaction));
     uint16_t payload_len = (((uint16_t)pBuffer[1]) << 8) | ((uint16_t)pBuffer[0]);
     payload_len &= ~0x8000;
@@ -84,10 +82,8 @@ static int hal_read(sh2_Hal_t *self, uint8_t *pBuffer, unsigned len, uint32_t *t
     };
 
     ESP_LOGD(TAG, "Read body %d (%d)", payload_len, len);
-    //wait();
     ESP_ERROR_CHECK(spi_device_polling_transmit(handle->spi_device, &body_transaction));
     ESP_LOG_BUFFER_HEXDUMP(TAG, pBuffer, payload_len, ESP_LOG_DEBUG);
-    gpio_set_level(handle->config.csn, 1);
     return payload_len;
 }
 static int hal_write(sh2_Hal_t *self, uint8_t *pBuffer, unsigned len)
@@ -101,12 +97,9 @@ static int hal_write(sh2_Hal_t *self, uint8_t *pBuffer, unsigned len)
     ESP_LOGD(TAG, "Sending");
     if(!int_wait(handle))
         return 0;
-    gpio_set_level(handle->config.csn, 0);
-    
     ESP_LOG_BUFFER_HEXDUMP(TAG, pBuffer, len, ESP_LOG_DEBUG);
     spi_device_polling_transmit(handle->spi_device, &transaction);
     ESP_LOGD(TAG, "Sent");
-    gpio_set_level(handle->config.csn, 1);
     return len;
 }
 
@@ -119,7 +112,6 @@ static int hal_open(sh2_Hal_t *self)
 {
     ESP_LOGD(TAG, "Hal open");
     bno086_handle_t handle = (bno086_handle_t)self;
-    gpio_set_level(handle->config.csn, 1);
     gpio_set_level(handle->config.resetn, 0);
     vTaskDelay(pdMS_TO_TICKS(10));
     gpio_set_level(handle->config.resetn, 1);
@@ -187,7 +179,7 @@ esp_err_t bno086_setup(bno086_config_t *config, bno086_handle_t *handle)
         .clock_source = SPI_CLK_SRC_APB,
         .address_bits = 0,
         .command_bits = 0,
-        .spics_io_num = -1,
+        .spics_io_num = config->csn,
         .mode = 0x0,
         .queue_size = 8,
     };
@@ -197,9 +189,10 @@ esp_err_t bno086_setup(bno086_config_t *config, bno086_handle_t *handle)
     
     ESP_GOTO_ON_ERROR(spi_bus_add_device(config->spihost, &spi_device_config, &(sensor->spi_device)), cleanup, TAG, "Could not add device");
 
+    /* Do not configure CS pin manually when using driver-managed CS. */
     gpio_config_t gpio_output_conf = {
         .mode = GPIO_MODE_OUTPUT,
-        .pin_bit_mask = (1ULL << config->resetn) | (1ULL << config->csn)
+        .pin_bit_mask = (1ULL << config->resetn)
     };
 
     gpio_config_t gpio_input_conf = {
@@ -211,8 +204,11 @@ esp_err_t bno086_setup(bno086_config_t *config, bno086_handle_t *handle)
 
     ESP_ERROR_CHECK(gpio_config(&gpio_output_conf));
     ESP_ERROR_CHECK(gpio_config(&gpio_input_conf));
-    gpio_set_level(config->resetn, 0);
-    gpio_set_level(config->csn, 1);
+     /* Ensure CS is inactive (high) before toggling reset so the device
+         doesn't see unintended activity during startup. The SPI driver
+         configures the CS pin when the device is added, so we can drive it here. */
+     gpio_set_level(config->csn, 1);
+     gpio_set_level(config->resetn, 0);
 
     sensor->sh2_hal.getTimeUs = hal_time_us;
     sensor->sh2_hal.open = hal_open;

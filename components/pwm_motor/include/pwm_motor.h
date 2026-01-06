@@ -9,6 +9,7 @@ typedef struct {
     uint32_t pwm_resolution_hz;
     uint32_t pwm_freq_hz;
     gpio_num_t out_gpio_num;
+    uint32_t phase_offset_us; /* optional phase offset in microseconds */
 } pwm_motor_config_t;
 
 typedef struct pwm_motor_t *pwm_motor_handle_t;
